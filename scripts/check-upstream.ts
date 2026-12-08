@@ -8,7 +8,6 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const image = "ghcr.io/sagernet/sing-box:latest";
 const label = "compatibility";
 const maxCommentLength = 65_536;
 const snapshot = "schema/sing-box.json";
@@ -34,16 +33,14 @@ export async function checkUpstream(
   github: ReturnType<typeof getOctokit>,
   repository: typeof context.repo,
 ): Promise<void> {
-  execFileSync("docker", ["pull", image], { stdio: "inherit" });
-  const imageId = execFileSync(
-    "docker",
-    ["image", "inspect", "--format", "{{.Id}}", image],
-    captureOutput,
-  ).trim();
-  const runImage = ["run", "--rm", "--network", "none", imageId];
-  const version = execFileSync("docker", [...runImage, "version", "--name"], captureOutput).trim();
-  if (!version || /[\r\n]/.test(version))
-    throw new Error("Expected a single upstream version name");
+  const { data: release } = await github.rest.repos.getLatestRelease({
+    owner: "SagerNet",
+    repo: "sing-box",
+  });
+  if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name)) {
+    throw new Error(`Unexpected sing-box release tag: ${release.tag_name}`);
+  }
+  const version = release.tag_name.slice(1);
 
   const pinned = JSON.parse(await readFile("schema/version.json", "utf8")) as { version?: unknown };
   if (typeof pinned?.version !== "string" || !pinned.version) {
@@ -57,7 +54,17 @@ export async function checkUpstream(
   const directory = await mkdtemp(join(tmpdir(), "sing-box-upstream-"));
   let comment: string;
   try {
-    const schema = execFileSync("docker", [...runImage, "schema"], captureOutput);
+    execFileSync("bash", ["scripts/download-sing-box.sh", version, directory], {
+      stdio: "inherit",
+    });
+    const binary = join(directory, "sing-box");
+    const binaryVersion = execFileSync(binary, ["version", "--name"], captureOutput).trim();
+    if (binaryVersion !== version) {
+      throw new Error(
+        `Expected sing-box ${version}, but the release binary reports ${binaryVersion}`,
+      );
+    }
+    const schema = execFileSync(binary, ["schema"], captureOutput);
     const parsed: unknown = JSON.parse(schema);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("Expected the upstream schema to be a JSON object");
@@ -97,7 +104,7 @@ export async function checkUpstream(
   const currentIssue = openIssues.find((issue) => issue.title === title);
   let issueNumber = currentIssue?.number;
   if (issueNumber === undefined) {
-    const body = `\`${image}\` reports sing-box \`${version}\`. The checked-in schema is for \`${pinned.version}\`.\n\n${diffStatus}`;
+    const body = `[sing-box ${version}](${release.html_url}) is available. The checked-in schema is for \`${pinned.version}\`.\n\n${diffStatus}`;
     const { data: created } = await issues.create({ ...repository, title, body, labels: [label] });
     issueNumber = created.number;
     if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) {

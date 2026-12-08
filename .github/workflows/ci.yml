@@ -40,13 +40,7 @@ jobs:
       - name: Check representative configurations with pinned sing-box
         run: |
           version=$(bun -p 'require("./schema/version.json").version')
-          asset="sing-box-${version}-linux-amd64-glibc"
-          curl --fail --silent --show-error --location --retry 3 \
-            "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}.tar.gz" \
-            --output "$RUNNER_TEMP/${asset}.tar.gz"
-          mkdir "$RUNNER_TEMP/sing-box-bin"
-          tar -xzf "$RUNNER_TEMP/${asset}.tar.gz" -C "$RUNNER_TEMP/sing-box-bin" \
-            --strip-components=1 --wildcards '*/sing-box'
+          bash scripts/download-sing-box.sh "$version" "$RUNNER_TEMP/sing-box-bin"
           SING_BOX="$RUNNER_TEMP/sing-box-bin/sing-box" bun tests/sing-box-check.ts
       - name: Pack the npm release
         if: github.ref_type == 'tag'
