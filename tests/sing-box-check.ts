@@ -8,6 +8,7 @@ import {
   dnsServer,
   inbound,
   match,
+  openvpn,
   outbound,
   proxyProfile,
   service,
@@ -100,6 +101,18 @@ const pem = await $`${binary} generate tls-keypair edge.example`.quiet().text();
 const certificate = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/)?.[0];
 const key = pem.match(/-----BEGIN PRIVATE KEY-----[\s\S]+?-----END PRIVATE KEY-----/)?.[0];
 if (!certificate || !key) throw new Error("Expected a TLS fixture certificate and private key");
+const office = openvpn
+  .connect({ tag: "office", server: "192.0.2.1", server_port: 1194 })
+  .tls({ certificate, server_name: "edge.example" });
+const home = openvpn
+  .serve({ tag: "home", address: "10.8.0.1/24" })
+  .listen("127.0.0.1", { port: 1194 })
+  .tls({ certificate, key, client_certificate: certificate });
+configs.openvpn = compile({
+  rules: [home.route(office)],
+  dns: { final: office.dns({ tag: "office-dns" }) },
+});
+
 const realityKeys = await $`${binary} generate reality-keypair`.quiet().text();
 const privateKey = realityKeys.match(/^PrivateKey: (\S+)$/m)?.[1];
 const publicKey = realityKeys.match(/^PublicKey: (\S+)$/m)?.[1];

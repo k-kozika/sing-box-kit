@@ -32,7 +32,7 @@ Use `.and()`, `.or()`, and `.not()` to build a condition tree. Each group retain
 
 ## Route actions
 
-Use these methods on any inbound or routing condition. Pass the destination first and any additional settings second, as in `proxy.route(direct, { override_port: 443 })`. For actions without a destination, pass settings directly, as in `proxy.sniff({ sniffer: "http" })`.
+Use these methods on any inbound, [endpoint](resources.md#vpn-endpoints), or routing condition. Pass the destination first and any additional settings second, as in `proxy.route(direct, { override_port: 443 })`. For actions without a destination, pass settings directly, as in `proxy.sniff({ sniffer: "http" })`.
 
 | Method                         | Options                                                                          |
 | ------------------------------ | -------------------------------------------------------------------------------- |

@@ -34,6 +34,12 @@ export const tagReferences = {
   preferred_domain: { role: "preferred-domain", type: "PreferredDomain" },
 } as const satisfies Record<string, { role: Role; type: string; allowString?: boolean }>;
 
+export const endpointDns = {
+  tailscale: { server: "tailscale", reference: "tailscale_endpoint" },
+  openconnect: { server: "openconnect", reference: "openconnect_endpoint" },
+  "openvpn-client": { server: "openvpn", reference: "openvpn_client_endpoint" },
+} as const;
+
 export function tagReference(name: string) {
   if (!Object.hasOwn(tagReferences, name)) fail(name, "unknown tag reference");
   return tagReferences[name as keyof typeof tagReferences];
@@ -68,17 +74,8 @@ function projectObject(properties: SchemaFields, required: readonly string[] = [
 
 function supplementFactory(target: Target, kind: string, properties: SchemaFields): void {
   if (target === "dns.servers" && properties.endpoint) {
-    const references = {
-      tailscale: "tailscale_endpoint",
-      openconnect: "openconnect_endpoint",
-      openvpn: "openvpn_client_endpoint",
-    } as const;
-    if (Object.hasOwn(references, kind)) {
-      properties.endpoint = tagged(
-        properties.endpoint,
-        references[kind as keyof typeof references],
-      );
-    }
+    const binding = Object.values(endpointDns).find(({ server }) => server === kind);
+    if (binding) properties.endpoint = tagged(properties.endpoint, binding.reference);
   }
   if (target === "dns.servers" && kind === "resolved") {
     properties.service = tagged(properties.service!, "resolved_service");

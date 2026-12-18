@@ -7,6 +7,7 @@ With [top-level rules](configuration.md), `compile()` automatically puts referen
 | `inbound`             | `anytls`, `cloudflared`, `direct`, `http`, `hysteria`, `hysteria2`, `mixed`, `naive`, `redirect`, `shadowsocks`, `shadowtls`, `snell`, `socks`, `tproxy`, `trojan`, `tuic`, `tun`, `vless`, `vmess`    | `inbounds`              |
 | `outbound`            | `anytls`, `block`, `bridge`, `direct`, `http`, `hysteria`, `hysteria2`, `naive`, `selector`, `shadowsocks`, `shadowtls`, `snell`, `socks`, `ssh`, `tor`, `trojan`, `tuic`, `urltest`, `vless`, `vmess` | `outbounds`             |
 | `endpoint`            | `openconnect`, `openvpnClient`, `openvpnServer`, `tailscale`, `wireguard`                                                                                                                              | `endpoints`             |
+| `openvpn`             | `connect`, `serve`                                                                                                                                                                                     | `endpoints`             |
 | `service`             | `api`, `ccm`, `derp`, `hysteriaRealm`, `ocm`, `oomKiller`, `resolved`, `ssmApi`, `usbipClient`, `usbipServer`                                                                                          | `services`              |
 | `dnsServer`           | `dhcp`, `fakeip`, `h3`, `hosts`, `https`, `local`, `mdns`, `openconnect`, `openvpn`, `quic`, `resolved`, `tailscale`, `tcp`, `tls`, `udp`                                                              | `dns.servers`           |
 | `ruleSet`             | `inline`, `local`, `remote`                                                                                                                                                                            | `route.rule_set`        |
@@ -22,9 +23,41 @@ VLESS builders take `transport` and `multiplex` in the factory options. See [TLS
 
 Selectors and URL tests take a non-empty `outbounds` list of egress references with unique tags. A selector's optional `default` must be a member of that list.
 
+## VPN endpoints
+
+`openvpn.connect()` builds a client endpoint and `openvpn.serve()` builds a server endpoint. Both return configuration values. They are aliases for `endpoint.openvpnClient()` and `endpoint.openvpnServer()`, with the same options and TLS settings.
+
+An endpoint can be the source or destination of a rule. Here the home server sends traffic for `10.20.0.0/16` through the office VPN and sends other traffic directly. The DNS rule selects the office resolver for `corp.example`. Replace the example addresses and certificate paths with your own.
+
+```ts
+import { compile, dns, openvpn, outbound } from "sing-box-kit";
+
+const office = openvpn
+  .connect({ tag: "office", server: "192.0.2.1", server_port: 1194 })
+  .dial({ connect_timeout: "5s" })
+  .tls({ server_name: "vpn.example", certificate_path: "office-ca.pem" });
+const home = openvpn
+  .serve({ tag: "home", address: "10.8.0.1/24" })
+  .listen("0.0.0.0", { port: 1194 })
+  .tls({
+    certificate_path: "home.pem",
+    key_path: "home.key",
+    client_certificate_path: "home-ca.pem",
+  });
+const direct = outbound.direct({ tag: "direct" });
+const resolver = office.dns({ tag: "office-dns" });
+
+compile({
+  rules: [home.match({ ip_cidr: "10.20.0.0/16" }).route(office), home.route(direct)],
+  dns: { rules: [dns.match({ domain_suffix: "corp.example" }).route(resolver)] },
+});
+```
+
 ## DNS servers
 
-`dnsServer.openconnect()` takes an `endpoint.openconnect()` value, `dnsServer.openvpn()` takes an `endpoint.openvpnClient()` value, and `dnsServer.resolved()` takes a tagged `service.resolved()` value. See [DNS resolvers](settings.md#dns-resolvers) for hostname resolution and [DNS rules](dns-rules.md) for selecting a server.
+OpenVPN client, OpenConnect, and Tailscale endpoints provide `.dns(options)`. For example, `office.dns({ tag: "office-dns" })` is equivalent to `dnsServer.openvpn({ tag: "office-dns", endpoint: office })`. Call it on the finished endpoint. OpenVPN server endpoints do not supply a DNS server.
+
+`dnsServer.resolved()` takes a tagged `service.resolved()` value. See [DNS resolvers](settings.md#dns-resolvers) for hostname resolution and [DNS rules](dns-rules.md) for selecting a server.
 
 ## Services
 

@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import * as kit from "../index";
 import {
   certificateProvider,
   compile,
@@ -78,6 +79,26 @@ test("the package root exposes exactly the 77 kinds in the pinned schema", () =>
     total += leavesAt(path)[0]?.properties?.type ? names.size : 0;
   }
   expect(total).toBe(77);
+});
+
+test("every paired endpoint exports the original client and server factories together", () => {
+  const kinds = new Set(leavesAt("endpoints").map(canonicalKind));
+  const expected: Record<string, unknown> = {};
+  for (const kind of kinds) {
+    const protocol = kind.match(/^(.+)-server$/)?.[1];
+    if (!protocol || !kinds.has(`${protocol}-client`)) continue;
+    expected[publicName(protocol)] = {
+      connect: endpoint[publicName(`${protocol}-client`) as keyof typeof endpoint],
+      serve: endpoint[publicName(kind) as keyof typeof endpoint],
+    };
+  }
+  const pairs = Object.fromEntries(
+    Object.entries(kit).filter(
+      ([, value]) => typeof value === "object" && ("connect" in value || "serve" in value),
+    ),
+  );
+  expect(pairs).toEqual(expected);
+  for (const pair of Object.values(pairs)) expect(Object.isFrozen(pair)).toBe(true);
 });
 
 function allKinds(): SingBoxConfig {

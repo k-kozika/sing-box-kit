@@ -1,6 +1,6 @@
 import type { SBKitInputs } from "./generated/sbkit-inputs";
 import type { ShadowsocksUser } from "./generated/sing-box";
-import { factoryCatalog, factoryName } from "./input-schema";
+import { endpointDns, factoryCatalog, factoryName, tagReferences } from "./input-schema";
 import type { FactoryBranch } from "./input-schema";
 import {
   createResource,
@@ -61,11 +61,12 @@ const targetRoles = {
   network_namespaces: ["netns"],
 } as const satisfies Record<Target, readonly Role[]>;
 
-const endpointRoles = {
-  tailscale: "tailscale-endpoint",
-  openconnect: "openconnect-endpoint",
-  "openvpn-client": "openvpn-client-endpoint",
-} as const satisfies Record<string, Role>;
+type DnsEndpoint = keyof typeof endpointDns;
+interface EndpointDnsMethod<K extends Kind<"dns.servers">> {
+  dns(
+    options: Omit<Options<"dns.servers", K>, "endpoint"> & { endpoint?: never },
+  ): Built<"dns.servers", K>;
+}
 
 const namedAuth = { name: "name", allowRaw: true } as const;
 const usernameAuth = { name: "username", allowRaw: true } as const;
@@ -98,7 +99,9 @@ type Options<T extends Target, K extends Kind<T>> =
   Groups<T, K> extends { options: infer O } ? StrictUnion<StrictTransport<O>> : never;
 type Tag = string | readonly string[] | undefined;
 type ExtraRoles<T extends Target, K> = T extends "endpoints"
-  ? | (K extends keyof typeof endpointRoles ? (typeof endpointRoles)[K] : never)
+  ? | (K extends DnsEndpoint
+        ? (typeof tagReferences)[(typeof endpointDns)[K]["reference"]]["role"]
+        : never)
     | (K extends (typeof preferredRouteEndpoints)[number] ? "preferred-routes" : never)
   : T extends "outbounds"
     ? K extends "bridge"
@@ -129,7 +132,13 @@ type Built<
   (G extends { tls: infer F }
     ? TlsMethod<ProtocolTlsOptions<K, (F & { side?: never }) | Profile<T, K, F>>>
     : unknown) &
-  (T extends "inbounds" ? InboundMethods & (K extends AuthKind ? AuthMethod : unknown) : unknown);
+  (T extends "inbounds" | "endpoints" ? InboundMethods : unknown) &
+  (T extends "inbounds" ? (K extends AuthKind ? AuthMethod : unknown) : unknown) &
+  (T extends "endpoints"
+    ? K extends DnsEndpoint
+      ? EndpointDnsMethod<(typeof endpointDns)[K]["server"]>
+      : unknown
+    : unknown);
 
 type Factory<T extends Target, K extends Kind<T>> = T extends "services" | "http_clients"
   ? {
@@ -262,8 +271,8 @@ function prepareOptions(
 function getRoles(target: Target, kind: string): Role[] {
   const roles: Role[] = [...targetRoles[target]];
   if (target === "endpoints") {
-    if (Object.hasOwn(endpointRoles, kind))
-      roles.push(endpointRoles[kind as keyof typeof endpointRoles]);
+    if (Object.hasOwn(endpointDns, kind))
+      roles.push(tagReferences[endpointDns[kind as DnsEndpoint].reference].role);
     if (preferredRouteEndpoints.some((preferred) => preferred === kind))
       roles.push("preferred-routes");
   }
@@ -354,11 +363,20 @@ function makeFactory(target: Target, kind: string, branches: FactoryBranch[]) {
         methods.tls = (input: unknown) =>
           apply("tls", () => tlsFields(input, `${path}.tls`, tls, mode, kind));
       }
-      if (target === "inbounds") {
+      if (target === "inbounds" || target === "endpoints") {
         Object.assign(
           methods,
           inboundMethods(() => resource as InboundRef),
         );
+      }
+      if (target === "endpoints" && Object.hasOwn(endpointDns, kind)) {
+        const { server } = endpointDns[kind as DnsEndpoint];
+        const makeServer = dnsServer[server] as (input: unknown) => Resource;
+        methods.dns = (input: unknown) => {
+          const settings = record(input, `${path}.dns`);
+          if (Object.hasOwn(settings, "endpoint")) fail(`${path}.dns.endpoint`, "unexpected field");
+          return makeServer({ ...settings, endpoint: resource });
+        };
       }
       if (auth) {
         methods.authUser = (user: User) => {

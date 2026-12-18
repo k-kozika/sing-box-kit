@@ -8,6 +8,7 @@ import {
   inbound,
   match,
   networkNamespace,
+  openvpn,
   outbound,
   route,
   ruleSet,
@@ -44,6 +45,49 @@ test("top-level rules collect only referenced resources and reject unmatched tra
   expect(compile({ rules: [] })).toEqual({ route: { rules: [{ action: "reject" }] } });
   expect(compile({ rules })).toEqual(config);
   expect(compile({ rules: [proxy.reject()] }).outbounds).toBeUndefined();
+});
+
+test("endpoint rules collect the finished VPN client and server and bind client DNS", () => {
+  const client = openvpn
+    .connect({ tag: "office", server: "192.0.2.1" })
+    .dial({ connect_timeout: "5s" });
+  const server = openvpn.serve({ tag: "home" }).listen("127.0.0.1", { port: 1194 });
+  const resolver = client.dns({ tag: "office-dns", accept_search_domain: false });
+  const config = compile({
+    rules: [server.match({ port: 443 }).route(client), server.route(direct)],
+    dns: { rules: [dns.match({ domain_suffix: "corp.example" }).route(resolver)] },
+  });
+  expect(config.endpoints).toEqual([
+    { type: "openvpn-server", tag: "home", listen: "127.0.0.1", listen_port: 1194 },
+    { type: "openvpn-client", tag: "office", server: "192.0.2.1", connect_timeout: "5s" },
+  ]);
+  expect(config.route?.rules).toEqual([
+    { inbound: "home", port: 443, action: "route", outbound: "office" },
+    { inbound: "home", action: "route", outbound: "direct" },
+    { action: "reject" },
+  ]);
+  expect(config.dns?.servers).toEqual([
+    { type: "openvpn", tag: "office-dns", endpoint: "office", accept_search_domain: false },
+  ]);
+  expect(server).not.toHaveProperty("dns");
+  expect(() => client.dns({ tag: "dns", endpoint: server } as never)).toThrow("dns.endpoint");
+});
+
+test("endpoint DNS shortcuts register the associated endpoint even without a traffic rule", () => {
+  const tail = endpoint.tailscale({ tag: "tail" });
+  const oc = endpoint.openconnect({ tag: "oc" });
+  const config = compile({
+    rules: [],
+    dns: { servers: [tail.dns({ tag: "tail-dns" }), oc.dns({ tag: "oc-dns" })] },
+  });
+  expect(config.endpoints).toEqual([
+    { type: "tailscale", tag: "tail" },
+    { type: "openconnect", tag: "oc" },
+  ]);
+  expect(config.dns?.servers).toEqual([
+    { type: "tailscale", tag: "tail-dns", endpoint: "tail" },
+    { type: "openconnect", tag: "oc-dns", endpoint: "oc" },
+  ]);
 });
 
 test("explicit fallbacks take precedence and non-terminal actions still need a fallback", () => {

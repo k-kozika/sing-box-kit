@@ -16,4 +16,8 @@ vp check
 vp test
 ```
 
-Type generation reads the local snapshot and works offline after dependency installation. CI checks both generated type files and independently compares the public factory names and branches to the pinned schema. SBKit's input types use the same schema projections as the runtime builders. Run `bun tests/sing-box-check.ts` with the pinned binary on `PATH`, or set `SING_BOX` to its path, to check the representative configurations. When updating the supported sing-box version, update the schema snapshot, `version.json`, generated types, and affected test expectations together.
+Generation reads the local snapshot and works offline after dependency installation. CI checks the generated files and independently compares the public factory names and branches to the pinned schema. SBKit's input types use the same schema projections as the runtime builders.
+
+The generator also writes [endpoint-pairs.ts](../src/generated/endpoint-pairs.ts). Each pair of `<protocol>-client` and `<protocol>-server` endpoint kinds produces a named export with `connect` and `serve` aliases. The package entry point re-exports these automatically. A protocol with only one side keeps its existing `endpoint` factory. Check DNS support separately when adding a new endpoint. The `endpointDns` table in [input-schema.ts](../src/input-schema.ts) maps supported endpoints to their DNS server kinds and reference types.
+
+Run `bun tests/sing-box-check.ts` with the pinned binary on `PATH`, or set `SING_BOX` to its path, to check the representative configurations. When updating the supported sing-box version, update the schema snapshot, `version.json`, generated files, and affected test expectations together.

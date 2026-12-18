@@ -11,6 +11,7 @@ export {
   ruleSet,
   service,
 } from "./src/factories";
+export * from "./src/generated/endpoint-pairs";
 export type { HeadlessRule, SingBoxConfig } from "./src/generated/sing-box";
 export { proxyProfile } from "./src/proxy-profile";
 export { dns, match, route, Rule } from "./src/rules";

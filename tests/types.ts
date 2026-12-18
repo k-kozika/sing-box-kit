@@ -9,6 +9,7 @@ import {
   inbound,
   match,
   networkNamespace,
+  openvpn,
   outbound,
   proxyProfile,
   route,
@@ -324,17 +325,42 @@ const mixedTlsProfile = {
 vlessIn.tls(mixedTlsProfile);
 
 const openconnect = endpoint.openconnect({ tag: "oc" }).tls({ insecure: false });
-const openvpn = endpoint.openvpnClient({ tag: "ovpn" }).tls({ server_name: "vpn.example.test" });
+const vpnClient = openvpn
+  .connect({ tag: "ovpn", server: "192.0.2.1" })
+  .dial({ connect_timeout: "5s" })
+  .tls({ server_name: "vpn.example.test" });
+const vpnServer = openvpn
+  .serve({ tag: "vpn-server", max_clients: 8 })
+  .listen("127.0.0.1", { port: 1194 })
+  .tls({ certificate_path: "vpn.pem", key_path: "vpn.key" });
+compile({
+  rules: [vpnServer.match({ port: 443 }).route(vpnClient), vpnServer.route(direct), wg.route(ts)],
+  dns: { final: vpnClient.dns({ tag: "vpn-dns", accept_search_domain: true }) },
+});
+// @ts-expect-error Only the server listens for connections.
+vpnClient.listen({ port: 1194 });
+// @ts-expect-error Only the client supports dial settings.
+vpnServer.dial({ connect_timeout: "5s" });
+// @ts-expect-error Server options are unavailable on the client.
+openvpn.connect({ tag: "client", max_clients: 8 });
+// @ts-expect-error Client options are unavailable on the server.
+openvpn.serve({ tag: "server", server: "192.0.2.1" });
+// @ts-expect-error OpenVPN servers cannot supply a DNS transport.
+vpnServer.dns({ tag: "dns" });
+// @ts-expect-error WireGuard has no associated DNS server.
+wg.dns({ tag: "dns" });
+// @ts-expect-error The endpoint is already bound.
+vpnClient.dns({ tag: "dns", endpoint: vpnClient });
 const resolved = service.resolved({ tag: "resolved" }).listen({ reuse_addr: true });
 const derp = service.derp({ verify_client_endpoint: [ts], stun: { detour: mixed } });
 compile({
-  endpoints: [openconnect, openvpn, ts],
+  endpoints: [openconnect, vpnClient, ts],
   services: [resolved, derp],
   inbounds: [mixed.listen(undefined, { port: 0 })],
   dns: {
     servers: [
       dnsServer.openconnect({ tag: "oc-dns", endpoint: openconnect }),
-      dnsServer.openvpn({ tag: "ovpn-dns", endpoint: openvpn }),
+      dnsServer.openvpn({ tag: "ovpn-dns", endpoint: vpnClient }),
       dnsServer.resolved({ tag: "resolved-dns", service: resolved }),
     ],
     strategy: "ipv4_only",
@@ -375,13 +401,13 @@ endpoint.wireguard({ tag: "wg", address: [], private_key: "x", packet_size: 1420
 // @ts-expect-error Shared Listen Fields belong to the listener's schema.
 resolved.listen({ connect_timeout: "1s" });
 // @ts-expect-error OpenVPN TLS options lack the enabled field.
-openvpn.tls({ enabled: true });
+vpnClient.tls({ enabled: true });
 // @ts-expect-error A DERP verification endpoint must be Tailscale.
 service.derp({ verify_client_endpoint: [openconnect] });
 // @ts-expect-error A nested listen detour requires an inbound, rather than an endpoint.
 service.derp({ stun: { detour: ts } });
 // @ts-expect-error OpenConnect DNS takes an OpenConnect endpoint.
-dnsServer.openconnect({ tag: "bad", endpoint: openvpn });
+dnsServer.openconnect({ tag: "bad", endpoint: vpnClient });
 // @ts-expect-error OpenVPN DNS takes a client endpoint.
 dnsServer.openvpn({ tag: "bad", endpoint: endpoint.openvpnServer({ tag: "server" }) });
 // @ts-expect-error Resolved DNS takes a tagged Resolved service.
