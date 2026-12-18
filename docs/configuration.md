@@ -17,7 +17,9 @@ const config = compile({
 
 ## Register and reference resources
 
-Each builder method returns a new resource. In the example, register the result of `.dial()` in `outbounds` and pass that same value to `route.final`. If you recreate a resource with the same tag, rebuild any references to use the new value. Apply each settings method at most once per chain.
+Each settings method returns a new resource. In the example, register the result of `.dial()` in `outbounds` and pass that same value to `route.final`. If you recreate a resource with the same tag, rebuild any references to use the new value. Apply each settings method at most once per chain.
+
+Use the finished inbound to build [routing rules](rules.md). For example, `proxy.route(direct)` returns a rule for `route.rules`. Register `proxy` in `inbounds` and `direct` in `outbounds` as usual.
 
 `compile()` checks that each reference points to a registered resource that supports the requested role. It resolves references to tags even inside objects, maps, and arrays. Outbounds and endpoints share a tag scope. Services without explicit tags use their zero-based list position for collision checks.
 

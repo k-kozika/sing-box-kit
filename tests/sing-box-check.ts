@@ -7,10 +7,9 @@ import {
   dns,
   dnsServer,
   inbound,
+  match,
   outbound,
   proxyProfile,
-  route,
-  Rule,
   service,
   user,
 } from "../index";
@@ -29,8 +28,8 @@ if (
 const local = dnsServer.local({ tag: "local" });
 const direct = outbound.direct({ tag: "direct" }).dial({ connect_timeout: "5s" });
 const proxy = inbound.mixed({ tag: "mixed" }).listen("127.0.0.1", { port: 1080, reuse_addr: true });
-const testAddress = Rule.match({ network: "icmp", ip_cidr: "192.0.2.0/24" });
-const proxyTraffic = Rule.match({ inbound: proxy, domain_suffix: "example.test" });
+const testAddress = match({ network: "icmp", ip_cidr: "192.0.2.0/24" });
+const proxyTraffic = proxy.match({ domain_suffix: "example.test" });
 const uuid = "00000000-0000-4000-8000-000000000001";
 const transport = { type: "ws", path: "/proxy" } as const;
 
@@ -42,11 +41,12 @@ const configs: Record<string, ReturnType<typeof compile>> = {
     route: {
       final: direct,
       rules: [
-        route.rule(testAddress, { action: "reject", method: "reply" }),
-        route.rule(proxyTraffic, { action: "sniff", sniffer: "http" }),
-        route.rule(proxyTraffic, { action: "resolve", server: local }),
-        route.rule(proxyTraffic, { action: "route-options", override_address: "192.0.2.2" }),
-        route.rule(proxyTraffic, { action: "route", outbound: direct, override_port: 8080 }),
+        testAddress.reject({ method: "reply" }),
+        proxyTraffic.sniff({ sniffer: "http" }),
+        proxyTraffic.resolve(local),
+        proxyTraffic.routeOptions({ override_address: "192.0.2.2" }),
+        proxyTraffic.route(direct, { override_port: 8080 }),
+        proxy.route(direct),
       ],
     },
   }),
@@ -77,9 +77,8 @@ const configs: Record<string, ReturnType<typeof compile>> = {
       servers: [local],
       rules: [
         dns.rule({ action: "evaluate", server: local }),
-        dns.rule(Rule.match({ match_response: true, ip_cidr: "192.0.2.0/24" }), {
-          action: "respond",
-        }),
+        dns.match({ match_response: true, ip_cidr: "192.0.2.0/24" }).respond(),
+        dns.match({ query_type: "A" }).route(local),
       ],
     },
   }),

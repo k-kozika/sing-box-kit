@@ -1,24 +1,28 @@
 # Routing rules and shared conditions
 
-Use `Rule.match(fields)` to create a condition. Attach an action with `route.rule(condition, action)` and put the result in `route.rules`. The one-argument form, such as `route.rule({ action: "reject" })`, matches all traffic that reaches the rule.
+Call `proxy.route(direct)` to build a rule for traffic from `proxy`. Use `proxy.match(fields)` to narrow the traffic, or start with `match(fields)` to match across inbounds. Put the rules in `route.rules` in the order sing-box should evaluate them.
 
 ```ts
-import { compile, outbound, route, Rule } from "sing-box-kit";
+import { compile, inbound, match, outbound } from "sing-box-kit";
 
+const proxy = inbound.mixed({ tag: "proxy" }).listen("127.0.0.1", { port: 1080 });
 const direct = outbound.direct({ tag: "direct" });
 compile({
+  inbounds: [proxy],
   outbounds: [direct],
   route: {
     rules: [
-      route.rule(Rule.match({ domain_suffix: "example.test" }), {
-        action: "route",
-        outbound: direct,
-      }),
-      route.rule({ action: "reject" }),
+      match({ domain_suffix: "blocked.example" }).reject(),
+      proxy.match({ port: 25 }).reject({ method: "drop" }),
+      proxy.route(direct),
     ],
   },
 });
 ```
+
+Each action returns a rule and leaves the inbound and condition unchanged. `proxy.route(direct)` applies only to that inbound. Use `route.final` for the fallback across all inbounds.
+
+`match` is also available as `Rule.match`. You can mix these methods with `route.rule(condition, action)` in the same list. For example, `proxy.route(direct)` is equivalent to `route.rule(match({ inbound: proxy }), { action: "route", outbound: direct })`. Use `route.rule({ action: "reject" })` to reject all traffic that reaches that rule.
 
 ## Match conditions
 
@@ -28,17 +32,21 @@ The `inbound`, `rule_set`, and `preferred_by` fields accept one typed resource o
 
 Use `.and()`, `.or()`, and `.not()` to build a condition tree. Each group retains its operand order, so `a.or(b).and(c)` means `(a OR b) AND c`. The action appears at the top level. Combining conditions requires at least one rule scope common to both operands.
 
+`proxy.match()` takes route fields and supplies `inbound` for you. In `proxy.match({ port: 25, invert: true })`, only the port test is inverted. Calling `proxy.match({ port: 25 }).not()` negates the entire condition, including the inbound.
+
 ## Route actions
 
-| Action          | Options                                                                                |
-| --------------- | -------------------------------------------------------------------------------------- |
-| `route`         | Requires an egress `outbound`. Accepts route options.                                  |
-| `bypass`        | Optional egress `outbound`. Accepts route options.                                     |
-| `hijack-dns`    | None                                                                                   |
-| `route-options` | Route options such as `override_address` and `override_port`                           |
-| `sniff`         | Optional `sniffer` and `timeout`                                                       |
-| `resolve`       | Optional typed DNS `server`, strategy, timeout, cache settings, TTL, and client subnet |
-| `reject`        | Optional `method` of `default`, `drop`, or `reply` for ICMP echo, plus `no_drop`       |
+Use these methods on any inbound or routing condition. Pass the destination first and any additional settings second, as in `proxy.route(direct, { override_port: 443 })`. For actions without a destination, pass settings directly, as in `proxy.sniff({ sniffer: "http" })`.
+
+| Method                         | Options                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `.route(outbound, options?)`   | Egress outbound or endpoint, plus route options                                  |
+| `.bypass(outbound?, options?)` | Optional egress and route options                                                |
+| `.hijackDns()`                 | None                                                                             |
+| `.routeOptions(options)`       | Route options such as `override_address` and `override_port`                     |
+| `.sniff(options?)`             | Optional `sniffer` and `timeout`                                                 |
+| `.resolve(server?, options?)`  | Optional DNS server, strategy, timeout, cache settings, TTL, and client subnet   |
+| `.reject(options?)`            | Optional `method` of `default`, `drop`, or `reply` for ICMP echo, plus `no_drop` |
 
 Route options include `override_address`, `override_port`, and the other fields defined by the pinned schema. Use these options with `route`, `bypass`, or `route-options`.
 
@@ -51,7 +59,7 @@ The inbound factories for SOCKS, Mixed, Shadowsocks, VLESS, HTTP, VMess, Trojan,
 Call `inboundValue.authUser(user)` on the final inbound to match that inbound and authenticated name together. The exact `User` object must appear once, and its name must be non-empty and unique on that inbound. To match a name added through the SSM API, use `Rule.match({ inbound: managedInbound, auth_user: "alice" })`. A plain `auth_user` condition can also match a name across inbounds. An empty string can match traffic with no authenticated name.
 
 ```ts
-import { compile, inbound, outbound, route, Rule, user } from "sing-box-kit";
+import { compile, inbound, match, outbound, user } from "sing-box-kit";
 
 const alice = user({ name: "alice", credentials: { socks: { password: "example-password" } } });
 const proxy = inbound
@@ -61,16 +69,13 @@ const proxy = inbound
   })
   .listen("127.0.0.1", { port: 1080 });
 const egress = outbound.direct({ tag: "egress" });
-const allowed = proxy.authUser(alice).and(Rule.match({ domain_suffix: "example.test" }));
+const allowed = proxy.authUser(alice).and(match({ domain_suffix: "example.test" }));
 
 compile({
   inbounds: [proxy],
   outbounds: [egress],
   route: {
-    rules: [
-      route.rule(allowed, { action: "route", outbound: egress }),
-      route.rule({ action: "reject" }),
-    ],
+    rules: [allowed.route(egress), proxy.reject()],
   },
 });
 ```

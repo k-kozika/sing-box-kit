@@ -14,10 +14,12 @@ const direct = outbound.direct({ tag: "direct" });
 const config = compile({
   inbounds: [proxy],
   outbounds: [direct],
-  route: { final: direct },
+  route: { rules: [proxy.route(direct)] },
 });
 console.log(JSON.stringify(config, null, 2));
 ```
+
+`proxy.route(direct)` sends traffic from `proxy` through `direct`. Add more specific [routing rules](docs/rules.md) before it, such as `proxy.match({ port: 25 }).reject()`.
 
 Generate and check the config with sing-box.
 

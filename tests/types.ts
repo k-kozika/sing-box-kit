@@ -7,6 +7,7 @@ import {
   generate,
   httpClient,
   inbound,
+  match,
   networkNamespace,
   outbound,
   proxyProfile,
@@ -213,6 +214,58 @@ service
   .tls({ side: "server", certificate_provider: provider });
 dns.rule(socks.authUser(alice).or(staticSs.authUser(alice)), { action: "route", server: udp });
 route.rule(vlessIn.authUser(alice), { action: "bypass", outbound: wg });
+const domains = match({ rule_set: inline });
+const queries = dns.match({ domain_suffix: "example.test" });
+compile({
+  route: {
+    rules: [
+      mixed.listen("127.0.0.1", { port: 1080 }).route(direct),
+      socks.authUser(alice).and(domains).route(wg, { override_port: 443 }),
+      mixed.match({ port: 25 }).reject({ method: "drop" }),
+      domains.or(routeCondition).not().route(selector),
+      routeCondition.bypass(),
+      Rule.match({ network: "icmp" }).reject({ method: "reply" }),
+    ],
+  },
+  dns: {
+    rules: [
+      queries.and(domains).not().route(udp, { rewrite_ttl: 0 }),
+      dns.match({ query_type: "AAAA" }).reject(),
+      queries.evaluate(https),
+      dns.match({ match_response: true, ip_is_private: true }).respond(),
+    ],
+  },
+});
+// @ts-expect-error Only inbounds have routing shortcuts.
+direct.route(wg);
+// @ts-expect-error Route destinations must be typed egress resources.
+mixed.route("out");
+// @ts-expect-error A DNS server cannot route traffic.
+domains.route(udp);
+// @ts-expect-error The inbound is already bound.
+mixed.match({ inbound: socks, port: 443 });
+// @ts-expect-error Inbound matches are routing conditions.
+mixed.match({ query_type: "A" });
+// @ts-expect-error A condition narrowed to DNS cannot produce traffic rules.
+domains.and(dnsCondition).route(direct);
+// @ts-expect-error The destination cannot be overridden by options.
+mixed.route(direct, { outbound: selector });
+// @ts-expect-error The action cannot be overridden by options.
+mixed.reject({ action: "sniff" });
+// @ts-expect-error DNS options do not belong to traffic rules.
+mixed.route(direct, { rewrite_ttl: 60 });
+// @ts-expect-error DNS matches reject route-only fields.
+dns.match({ network: "icmp" });
+// @ts-expect-error DNS address matches need response matching.
+dns.match({ ip_cidr: "192.0.2.0/24" });
+// @ts-expect-error DNS rules require DNS servers.
+queries.route(direct);
+// @ts-expect-error DNS conditions cannot sniff.
+queries.sniff();
+// @ts-expect-error DNS reject does not support ICMP replies.
+queries.reject({ method: "reply" });
+// @ts-expect-error DNS and route actions produce different rule types.
+compile({ route: { rules: [queries.reject()] } });
 Rule.match({ auth_user: ["", "alice"] });
 // @ts-expect-error Single-user Shadowsocks lacks the management capability.
 service.ssmApi({ servers: { "/": single } });

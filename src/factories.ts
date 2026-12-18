@@ -11,9 +11,9 @@ import {
   resourceData,
   snapshot,
 } from "./resource";
-import type { Resource, Role, SsmInbound, Target } from "./resource";
-import { Rule } from "./rules";
-import type { Condition } from "./rules";
+import type { InboundRef, Resource, Role, SsmInbound, Target } from "./resource";
+import { inboundMethods, Rule } from "./rules";
+import type { FluentCondition, InboundMethods, Scope } from "./rules";
 import { checkSchema, compileSchema, definitionName, fail, keyPath } from "./schema";
 import {
   checkSsmServers,
@@ -46,7 +46,7 @@ interface TlsMethod<T> {
   tls(profile: T): this;
 }
 interface AuthMethod {
-  authUser(user: User): Condition;
+  authUser(user: User): FluentCondition<Scope>;
 }
 
 const targetRoles = {
@@ -129,7 +129,7 @@ type Built<
   (G extends { tls: infer F }
     ? TlsMethod<ProtocolTlsOptions<K, (F & { side?: never }) | Profile<T, K, F>>>
     : unknown) &
-  (T extends "inbounds" ? (K extends keyof typeof authOptions ? AuthMethod : unknown) : unknown);
+  (T extends "inbounds" ? InboundMethods & (K extends AuthKind ? AuthMethod : unknown) : unknown);
 
 type Factory<T extends Target, K extends Kind<T>> = T extends "services" | "http_clients"
   ? {
@@ -354,6 +354,12 @@ function makeFactory(target: Target, kind: string, branches: FactoryBranch[]) {
         methods.tls = (input: unknown) =>
           apply("tls", () => tlsFields(input, `${path}.tls`, tls, mode, kind));
       }
+      if (target === "inbounds") {
+        Object.assign(
+          methods,
+          inboundMethods(() => resource as InboundRef),
+        );
+      }
       if (auth) {
         methods.authUser = (user: User) => {
           if (
@@ -365,7 +371,7 @@ function makeFactory(target: Target, kind: string, branches: FactoryBranch[]) {
             fail(`${path}.authUser`, "expected one User entry with a unique non-empty name");
           }
           return Rule.match({
-            inbound: resource as Resource<"inbounds", string, string>,
+            inbound: resource as InboundRef,
             auth_user: user.name,
           });
         };
