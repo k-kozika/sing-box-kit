@@ -15,6 +15,7 @@ import {
 } from "../index";
 import type { SingBoxConfig } from "../index";
 import schema from "../schema/sing-box.json";
+import { discoverDnsEndpoints } from "../src/input-schema";
 
 interface SchemaEntry {
   type?: string;
@@ -99,6 +100,39 @@ test("every paired endpoint exports the original client and server factories tog
   );
   expect(pairs).toEqual(expected);
   for (const pair of Object.values(pairs)) expect(Object.isFrozen(pair)).toBe(true);
+});
+
+const kind = (name: string) => ({ properties: { type: { const: name } } });
+const endpointServer = (name: string) => ({
+  properties: { ...kind(name).properties, endpoint: { type: "string" } },
+});
+
+test("DNS discovery follows the endpoint field and only binds matching client or standalone kinds", () => {
+  const bindings = discoverDnsEndpoints(
+    ["office-client", "office-server", "mesh", "other-client", "other-server"].map(kind),
+    [endpointServer("mesh"), kind("other"), endpointServer("office")],
+  );
+  expect(Object.fromEntries(bindings.endpointByServer)).toEqual({
+    mesh: "mesh",
+    office: "office-client",
+  });
+  expect(Object.fromEntries(bindings.serverByEndpoint)).toEqual({
+    mesh: "mesh",
+    "office-client": "office",
+  });
+});
+
+test("DNS discovery reports missing or ambiguous endpoint relationships", () => {
+  const server = endpointServer("office");
+  expect(() => discoverDnsEndpoints([kind("office-server")], [server])).toThrow(
+    "dns.servers.office.endpoint: no matching endpoint kind",
+  );
+  expect(() => discoverDnsEndpoints([kind("office"), kind("office-client")], [server])).toThrow(
+    "dns.servers.office.endpoint: ambiguous endpoint kinds",
+  );
+  expect(() =>
+    discoverDnsEndpoints([kind("office-client")], [server, endpointServer("office-client")]),
+  ).toThrow("endpoint already used by dns.servers.office");
 });
 
 function allKinds(): SingBoxConfig {

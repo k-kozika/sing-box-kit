@@ -24,9 +24,7 @@ export type Role =
   | "http-client"
   | "netns"
   | "rule-set"
-  | "tailscale-endpoint"
-  | "openconnect-endpoint"
-  | "openvpn-client-endpoint"
+  | `${string}-endpoint`
   | "resolved-service";
 
 declare const resourceBrand: unique symbol;
@@ -79,9 +77,8 @@ export type SsmInbound = Resource<
   "inbound" | "listen-detour" | "ssm"
 > & { readonly [ssmBrand]: true };
 declare const ssmBrand: unique symbol;
-export type TailscaleEndpoint = Resource<"endpoints", "tailscale", string>;
-export type OpenConnectEndpoint = Resource<"endpoints", "openconnect", string>;
-export type OpenVpnClientEndpoint = Resource<"endpoints", "openvpn-client", string>;
+export type EndpointRef<K extends string> = Resource<"endpoints", K, string>;
+export type TailscaleEndpoint = EndpointRef<"tailscale">;
 export type ResolvedService = Resource<"services", "resolved", string>;
 
 export type Resolve = (value: unknown, role: Role, path: string) => string;

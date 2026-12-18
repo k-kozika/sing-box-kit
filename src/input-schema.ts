@@ -26,21 +26,55 @@ export const tagReferences = {
   http_client: { role: "http-client", type: "HttpClientValue" },
   tagged_http_client: { role: "http-client", type: "TaggedHttpClient" },
   tailscale_endpoint: { role: "tailscale-endpoint", type: "TailscaleEndpoint" },
-  openconnect_endpoint: { role: "openconnect-endpoint", type: "OpenConnectEndpoint" },
-  openvpn_client_endpoint: { role: "openvpn-client-endpoint", type: "OpenVpnClientEndpoint" },
   resolved_service: { role: "resolved-service", type: "ResolvedService" },
   ssm: { role: "ssm", type: "SsmInbound" },
   preferred_routes: { role: "preferred-routes", type: "PreferredRoutes" },
   preferred_domain: { role: "preferred-domain", type: "PreferredDomain" },
 } as const satisfies Record<string, { role: Role; type: string; allowString?: boolean }>;
 
-export const endpointDns = {
-  tailscale: { server: "tailscale", reference: "tailscale_endpoint" },
-  openconnect: { server: "openconnect", reference: "openconnect_endpoint" },
-  "openvpn-client": { server: "openvpn", reference: "openvpn_client_endpoint" },
-} as const;
+function factoryKind(schema: SchemaNode, target: Target): string {
+  const type = schema.properties?.type;
+  const kind = type?.const ?? type?.enum?.[0] ?? "http-client";
+  if (typeof kind !== "string") fail(target, "expected a resource kind in the schema");
+  return kind;
+}
+
+export function discoverDnsEndpoints(
+  endpoints: readonly SchemaNode[],
+  servers: readonly SchemaNode[],
+) {
+  const kinds = new Set(endpoints.map((node) => factoryKind(node, "endpoints")));
+  const endpointByServer = new Map<string, string>();
+  const serverByEndpoint = new Map<string, string>();
+  for (const node of servers) {
+    if (!node.properties?.endpoint) continue;
+    const server = factoryKind(node, "dns.servers");
+    const matches = [server, `${server}-client`].filter(
+      (kind) => !kind.endsWith("-server") && kinds.has(kind),
+    );
+    const path = `dns.servers.${server}.endpoint`;
+    const [endpoint] = matches;
+    if (!endpoint) fail(path, "no matching endpoint kind");
+    if (matches.length > 1) fail(path, `ambiguous endpoint kinds ${matches.join(", ")}`);
+    const existing = serverByEndpoint.get(endpoint);
+    if (existing && existing !== server)
+      fail(path, `endpoint already used by dns.servers.${existing}`);
+    endpointByServer.set(server, endpoint);
+    serverByEndpoint.set(endpoint, server);
+  }
+  return { endpointByServer, serverByEndpoint };
+}
+
+export const dnsBindings = discoverDnsEndpoints(
+  schemaBranches(definition(targetSchema.endpoints)),
+  schemaBranches(definition(targetSchema["dns.servers"])),
+);
 
 export function tagReference(name: string) {
+  if (name.startsWith("dns_endpoint:")) {
+    const endpoint = dnsBindings.endpointByServer.get(name.slice("dns_endpoint:".length));
+    if (endpoint) return { role: `${endpoint}-endpoint`, type: "EndpointRef", endpoint } as const;
+  }
   if (!Object.hasOwn(tagReferences, name)) fail(name, "unknown tag reference");
   return tagReferences[name as keyof typeof tagReferences];
 }
@@ -74,8 +108,7 @@ function projectObject(properties: SchemaFields, required: readonly string[] = [
 
 function supplementFactory(target: Target, kind: string, properties: SchemaFields): void {
   if (target === "dns.servers" && properties.endpoint) {
-    const binding = Object.values(endpointDns).find(({ server }) => server === kind);
-    if (binding) properties.endpoint = tagged(properties.endpoint, binding.reference);
+    properties.endpoint = { ...properties.endpoint, "x-tag-reference": `dns_endpoint:${kind}` };
   }
   if (target === "dns.servers" && kind === "resolved") {
     properties.service = tagged(properties.service!, "resolved_service");
@@ -188,9 +221,6 @@ const requiredOptions: Partial<Record<Target, Record<string, readonly string[]>>
     udp: ["server"],
     tls: ["server"],
     https: ["server"],
-    tailscale: ["endpoint"],
-    openconnect: ["endpoint"],
-    openvpn: ["endpoint"],
     resolved: ["service"],
   },
   "route.rule_set": { inline: ["rules"], local: ["path"], remote: ["url"] },
@@ -209,9 +239,7 @@ export interface FactoryBranch {
 export function factoryCatalog(target: Target): Map<string, FactoryBranch[]> {
   const kinds = new Map<string, FactoryBranch[]>();
   for (const schema of schemaBranches(definition(targetSchema[target]))) {
-    const type = schema.properties?.type;
-    const kind = type?.const ?? type?.enum?.[0] ?? "http-client";
-    if (typeof kind !== "string") fail(target, "expected a resource kind in the schema");
+    const kind = factoryKind(schema, target);
     const properties = Object.fromEntries(
       Object.entries(schema.properties ?? {}).map(([key, value]) => [
         key,
@@ -237,6 +265,7 @@ export function factoryCatalog(target: Target): Map<string, FactoryBranch[]> {
       }
     }
     const required = [...(schema.required ?? []), ...(requiredOptions[target]?.[kind] ?? [])];
+    if (target === "dns.servers" && properties.endpoint) required.push("endpoint");
     if (target !== "services" && target !== "http_clients") required.push("tag");
     const branch: FactoryBranch = {
       output: { ...schema, properties },

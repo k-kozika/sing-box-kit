@@ -90,6 +90,25 @@ test("endpoint DNS shortcuts register the associated endpoint even without a tra
   ]);
 });
 
+test("endpoint DNS servers require the matching endpoint and preserve its identity", () => {
+  const client = openvpn.connect({ tag: "office" });
+  const server = openvpn.serve({ tag: "server" });
+  expect(() => dnsServer.openvpn({ tag: "dns" } as never)).toThrow("openvpn.endpoint");
+  expect(() => client.dns({ tag: "dns", accept_search_domain: 1 } as never)).toThrow(
+    "accept_search_domain",
+  );
+  expect(() =>
+    compile({
+      rules: [],
+      dns: { final: dnsServer.openvpn({ tag: "dns", endpoint: server as never }) },
+    }),
+  ).toThrow(/dns\.servers\[0\]\.endpoint.*openvpn-client-endpoint/);
+  const resolver = client.dns({ tag: "dns" });
+  expect(() =>
+    compile({ endpoints: [client.dial({ connect_timeout: "5s" })], dns: { servers: [resolver] } }),
+  ).toThrow(/dns\.servers\[0\]\.endpoint.*unregistered/);
+});
+
 test("explicit fallbacks take precedence and non-terminal actions still need a fallback", () => {
   expect(
     compile({ rules: [proxy.sniff()], route: { final: direct, find_process: false } }),

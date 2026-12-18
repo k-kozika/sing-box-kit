@@ -31,6 +31,7 @@ function typedReference(reference: string): { tsType: string } {
   const entry = tagReference(reference);
   const type = entry.type;
   imports.add(type);
+  if ("endpoint" in entry) return { tsType: `${type}<${JSON.stringify(entry.endpoint)}>` };
   return { tsType: "allowString" in entry ? `${type} | string` : type };
 }
 

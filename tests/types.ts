@@ -351,6 +351,14 @@ vpnServer.dns({ tag: "dns" });
 wg.dns({ tag: "dns" });
 // @ts-expect-error The endpoint is already bound.
 vpnClient.dns({ tag: "dns", endpoint: vpnClient });
+const officeDns: ReturnType<typeof dnsServer.openvpn> = vpnClient.dns({ tag: "office-dns" });
+const meshDns: ReturnType<typeof dnsServer.tailscale> = ts.dns({ tag: "mesh-dns" });
+// @ts-expect-error Endpoint-backed DNS factories require the endpoint.
+dnsServer.openvpn({ tag: "dns" });
+// @ts-expect-error The shortcut preserves the DNS factory's option types.
+openconnect.dns({ tag: "dns", accept_search_domain: "yes" });
+// @ts-expect-error The shortcut retains the DNS server kind.
+const _wrongDns: typeof officeDns = meshDns;
 const resolved = service.resolved({ tag: "resolved" }).listen({ reuse_addr: true });
 const derp = service.derp({ verify_client_endpoint: [ts], stun: { detour: mixed } });
 compile({

@@ -55,7 +55,7 @@ compile({
 
 ## DNS servers
 
-OpenVPN client, OpenConnect, and Tailscale endpoints provide `.dns(options)`. For example, `office.dns({ tag: "office-dns" })` is equivalent to `dnsServer.openvpn({ tag: "office-dns", endpoint: office })`. Call it on the finished endpoint. OpenVPN server endpoints do not supply a DNS server.
+OpenVPN client, OpenConnect, and Tailscale endpoints provide `.dns(options)`. SBKit derives this method from the matching DNS server in the pinned schema. For example, `office.dns({ tag: "office-dns" })` is equivalent to `dnsServer.openvpn({ tag: "office-dns", endpoint: office })`. Call it on the finished endpoint. OpenVPN server endpoints do not supply a DNS server.
 
 `dnsServer.resolved()` takes a tagged `service.resolved()` value. See [DNS resolvers](settings.md#dns-resolvers) for hostname resolution and [DNS rules](dns-rules.md) for selecting a server.
 

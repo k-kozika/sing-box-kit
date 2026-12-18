@@ -3,12 +3,11 @@ import type {
   CertificateProvider,
   DnsServer,
   Egress,
+  EndpointRef,
   HttpClientValue,
   InboundRef,
   ListenDetour,
   Namespace,
-  OpenConnectEndpoint,
-  OpenVpnClientEndpoint,
   PreferredDomain,
   PreferredRoutes,
   ResolvedService,
@@ -2361,13 +2360,13 @@ export interface DNSServerMdnsOptions {
 }
 export interface DNSServerOpenconnectOptions {
   tag: string;
-  endpoint: OpenConnectEndpoint;
+  endpoint: EndpointRef<"openconnect">;
   accept_default_resolvers?: boolean;
   accept_search_domain?: boolean;
 }
 export interface DNSServerOpenvpnOptions {
   tag: string;
-  endpoint: OpenVpnClientEndpoint;
+  endpoint: EndpointRef<"openvpn-client">;
   accept_default_resolvers?: boolean;
   accept_search_domain?: boolean;
 }
@@ -2383,7 +2382,7 @@ export interface DNSServerResolvedOptions {
 }
 export interface DNSServerTailscaleOptions {
   tag: string;
-  endpoint: TailscaleEndpoint;
+  endpoint: EndpointRef<"tailscale">;
   accept_default_resolvers?: boolean;
   accept_search_domain?: boolean;
 }

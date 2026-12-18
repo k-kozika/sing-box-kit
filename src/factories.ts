@@ -1,6 +1,6 @@
 import type { SBKitInputs } from "./generated/sbkit-inputs";
 import type { ShadowsocksUser } from "./generated/sing-box";
-import { endpointDns, factoryCatalog, factoryName, tagReferences } from "./input-schema";
+import { dnsBindings, factoryCatalog, factoryName } from "./input-schema";
 import type { FactoryBranch } from "./input-schema";
 import {
   createResource,
@@ -11,7 +11,7 @@ import {
   resourceData,
   snapshot,
 } from "./resource";
-import type { InboundRef, Resource, Role, SsmInbound, Target } from "./resource";
+import type { EndpointRef, InboundRef, Resource, Role, SsmInbound, Target } from "./resource";
 import { inboundMethods, Rule } from "./rules";
 import type { FluentCondition, InboundMethods, Scope } from "./rules";
 import { checkSchema, compileSchema, definitionName, fail, keyPath } from "./schema";
@@ -61,7 +61,10 @@ const targetRoles = {
   network_namespaces: ["netns"],
 } as const satisfies Record<Target, readonly Role[]>;
 
-type DnsEndpoint = keyof typeof endpointDns;
+type DnsEndpointOf<O> = O extends { endpoint: EndpointRef<infer E> } ? E : never;
+type DnsByEndpoint = {
+  [K in Kind<"dns.servers"> as DnsEndpointOf<Catalog["dns.servers"][K]["options"]>]: K;
+};
 interface EndpointDnsMethod<K extends Kind<"dns.servers">> {
   dns(
     options: Omit<Options<"dns.servers", K>, "endpoint"> & { endpoint?: never },
@@ -99,9 +102,7 @@ type Options<T extends Target, K extends Kind<T>> =
   Groups<T, K> extends { options: infer O } ? StrictUnion<StrictTransport<O>> : never;
 type Tag = string | readonly string[] | undefined;
 type ExtraRoles<T extends Target, K> = T extends "endpoints"
-  ? | (K extends DnsEndpoint
-        ? (typeof tagReferences)[(typeof endpointDns)[K]["reference"]]["role"]
-        : never)
+  ? | `${K & string}-endpoint`
     | (K extends (typeof preferredRouteEndpoints)[number] ? "preferred-routes" : never)
   : T extends "outbounds"
     ? K extends "bridge"
@@ -135,8 +136,8 @@ type Built<
   (T extends "inbounds" | "endpoints" ? InboundMethods : unknown) &
   (T extends "inbounds" ? (K extends AuthKind ? AuthMethod : unknown) : unknown) &
   (T extends "endpoints"
-    ? K extends DnsEndpoint
-      ? EndpointDnsMethod<(typeof endpointDns)[K]["server"]>
+    ? K extends keyof DnsByEndpoint
+      ? EndpointDnsMethod<DnsByEndpoint[K]>
       : unknown
     : unknown);
 
@@ -271,8 +272,7 @@ function prepareOptions(
 function getRoles(target: Target, kind: string): Role[] {
   const roles: Role[] = [...targetRoles[target]];
   if (target === "endpoints") {
-    if (Object.hasOwn(endpointDns, kind))
-      roles.push(tagReferences[endpointDns[kind as DnsEndpoint].reference].role);
+    roles.push(`${kind}-endpoint`);
     if (preferredRouteEndpoints.some((preferred) => preferred === kind))
       roles.push("preferred-routes");
   }
@@ -286,6 +286,7 @@ function getRoles(target: Target, kind: string): Role[] {
 function makeFactory(target: Target, kind: string, branches: FactoryBranch[]) {
   const path = `${target}.${kind}`;
   const validators = new Map<FactoryBranch, ReturnType<typeof compileSchema>>();
+  const dnsKind = target === "endpoints" ? dnsBindings.serverByEndpoint.get(kind) : undefined;
   const auth =
     target === "inbounds" && Object.hasOwn(authOptions, kind) ? (kind as AuthKind) : undefined;
   return (input: unknown = {}): Resource => {
@@ -369,9 +370,9 @@ function makeFactory(target: Target, kind: string, branches: FactoryBranch[]) {
           inboundMethods(() => resource as InboundRef),
         );
       }
-      if (target === "endpoints" && Object.hasOwn(endpointDns, kind)) {
-        const { server } = endpointDns[kind as DnsEndpoint];
-        const makeServer = dnsServer[server] as (input: unknown) => Resource;
+      if (dnsKind) {
+        const dnsName = factoryName(dnsKind) as keyof typeof dnsServer;
+        const makeServer = dnsServer[dnsName] as (input: unknown) => Resource;
         methods.dns = (input: unknown) => {
           const settings = record(input, `${path}.dns`);
           if (Object.hasOwn(settings, "endpoint")) fail(`${path}.dns.endpoint`, "unexpected field");
