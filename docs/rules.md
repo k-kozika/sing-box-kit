@@ -1,6 +1,6 @@
 # Routing rules and shared conditions
 
-Call `proxy.route(direct)` to build a rule for traffic from `proxy`. Use `proxy.match(fields)` to narrow the traffic, or start with `match(fields)` to match across inbounds. Put the rules in `route.rules` in the order sing-box should evaluate them.
+Call `proxy.route(direct)` to build a rule for traffic from `proxy`. Use `proxy.match(fields)` to narrow the traffic, or start with `match(fields)` to match across inbounds. Put the rules in `rules` in the order sing-box should evaluate them.
 
 ```ts
 import { compile, inbound, match, outbound } from "sing-box-kit";
@@ -8,19 +8,15 @@ import { compile, inbound, match, outbound } from "sing-box-kit";
 const proxy = inbound.mixed({ tag: "proxy" }).listen("127.0.0.1", { port: 1080 });
 const direct = outbound.direct({ tag: "direct" });
 compile({
-  inbounds: [proxy],
-  outbounds: [direct],
-  route: {
-    rules: [
-      match({ domain_suffix: "blocked.example" }).reject(),
-      proxy.match({ port: 25 }).reject({ method: "drop" }),
-      proxy.route(direct),
-    ],
-  },
+  rules: [
+    match({ domain_suffix: "blocked.example" }).reject(),
+    proxy.match({ port: 25 }).reject({ method: "drop" }),
+    proxy.route(direct),
+  ],
 });
 ```
 
-Each action returns a rule and leaves the inbound and condition unchanged. `proxy.route(direct)` applies only to that inbound. Use `route.final` for the fallback across all inbounds.
+Each action returns a rule and leaves the inbound and condition unchanged. `proxy.route(direct)` applies only to that inbound. Top-level `rules` [register references and reject unmatched traffic](configuration.md) unless you specify a fallback with `route.final`. The explicit `route.rules` form still requires registered resources and leaves the fallback unchanged.
 
 `match` is also available as `Rule.match`. You can mix these methods with `route.rule(condition, action)` in the same list. For example, `proxy.route(direct)` is equivalent to `route.rule(match({ inbound: proxy }), { action: "route", outbound: direct })`. Use `route.rule({ action: "reject" })` to reject all traffic that reaches that rule.
 
@@ -72,10 +68,6 @@ const egress = outbound.direct({ tag: "egress" });
 const allowed = proxy.authUser(alice).and(match({ domain_suffix: "example.test" }));
 
 compile({
-  inbounds: [proxy],
-  outbounds: [egress],
-  route: {
-    rules: [allowed.route(egress), proxy.reject()],
-  },
+  rules: [allowed.route(egress)],
 });
 ```

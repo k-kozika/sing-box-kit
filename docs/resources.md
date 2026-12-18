@@ -1,6 +1,6 @@
 # Resource factories and registration
 
-Choose a factory from the table and register its finished value in the corresponding `compile()` list. The pinned sing-box schema contains 77 kinds with a `type` discriminator. SBKit also exports a standalone `httpClient()` factory.
+With [top-level rules](configuration.md), `compile()` automatically puts referenced resources in the lists below. You can also supply these lists explicitly. The pinned sing-box schema contains 77 kinds with a `type` discriminator. SBKit also exports a standalone `httpClient()` factory.
 
 | Package export        | Factory methods                                                                                                                                                                                        | Register in             |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |

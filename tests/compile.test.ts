@@ -764,6 +764,9 @@ describe("Phase 2 resources and references", () => {
     aFields.outbounds = [b];
     bFields.detour = a;
     expect(() => compile({ outbounds: [a, b] })).toThrow(/outbounds\[1\]\.detour.*cyclic/);
+    expect(() => compile({ rules: [inbound.mixed({ tag: "proxy" }).route(a)] })).toThrow(
+      /outbounds\[1\]\.detour.*cyclic/,
+    );
 
     const [first, firstFields] = fixture(udp("first").dial({ domain_resolver: udp() }));
     const [second, secondFields] = fixture(
@@ -772,6 +775,9 @@ describe("Phase 2 resources and references", () => {
     firstFields.domain_resolver = second;
     secondFields.domain_resolver = { server: first };
     expect(() => compile({ dns: { servers: [first, second] } })).toThrow(
+      /dns\.servers\[1\]\.domain_resolver\.server.*cyclic/,
+    );
+    expect(() => compile({ rules: [], dns: { final: first } })).toThrow(
       /dns\.servers\[1\]\.domain_resolver\.server.*cyclic/,
     );
   });

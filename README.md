@@ -11,15 +11,11 @@ import { compile, inbound, outbound } from "sing-box-kit";
 
 const proxy = inbound.mixed({ tag: "proxy" }).listen("127.0.0.1", { port: 1080 });
 const direct = outbound.direct({ tag: "direct" });
-const config = compile({
-  inbounds: [proxy],
-  outbounds: [direct],
-  route: { rules: [proxy.route(direct)] },
-});
+const config = compile({ rules: [proxy.route(direct)] });
 console.log(JSON.stringify(config, null, 2));
 ```
 
-`proxy.route(direct)` sends traffic from `proxy` through `direct`. Add more specific [routing rules](docs/rules.md) before it, such as `proxy.match({ port: 25 }).reject()`.
+`proxy.route(direct)` sends traffic from `proxy` through `direct`. Top-level `rules` register the resources they reference and [reject unmatched traffic by default](docs/configuration.md). Add more specific [routing rules](docs/rules.md) first, such as `proxy.match({ port: 25 }).reject()`.
 
 Generate and check the config with sing-box.
 

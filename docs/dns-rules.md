@@ -1,15 +1,18 @@
 # DNS rules and response evaluation
 
-Start with `dns.match(fields)`, choose an action, and put the returned rule in `dns.rules`. Register each referenced DNS server in `dns.servers`. See [Resource factories and registration](resources.md#dns-servers) for the available server types.
+Start with `dns.match(fields)`, choose an action, and put the returned rule in `dns.rules`. When you use [top-level traffic rules](configuration.md), SBKit collects the servers referenced by DNS rules and `dns.final`. Otherwise, register each server in `dns.servers`. See [Resource factories and registration](resources.md#dns-servers) for the available server types.
 
 ```ts
-import { compile, dns, dnsServer } from "sing-box-kit";
+import { compile, dns, dnsServer, inbound, outbound } from "sing-box-kit";
 
+const proxy = inbound.mixed({ tag: "proxy" }).listen("127.0.0.1", { port: 1080 });
+const direct = outbound.direct({ tag: "direct" });
 const local = dnsServer.local({ tag: "local" });
 const upstream = dnsServer.udp({ tag: "upstream", server: "192.0.2.53" });
 compile({
+  rules: [proxy.sniff(), proxy.match({ protocol: "dns" }).hijackDns(), proxy.route(direct)],
+  route: { default_domain_resolver: local },
   dns: {
-    servers: [local, upstream],
     rules: [
       dns.match({ query_type: "AAAA" }).reject(),
       dns.match({ domain_suffix: "lan" }).route(local),

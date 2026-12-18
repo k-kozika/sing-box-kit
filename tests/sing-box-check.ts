@@ -34,6 +34,18 @@ const uuid = "00000000-0000-4000-8000-000000000001";
 const transport = { type: "ws", path: "/proxy" } as const;
 
 const configs: Record<string, ReturnType<typeof compile>> = {
+  collected: compile({
+    rules: [
+      proxy.match({ protocol: "dns" }).hijackDns(),
+      proxy.match({ port: 443 }).route(outbound.urltest({ tag: "auto", outbounds: [direct] })),
+    ],
+    route: { default_domain_resolver: local },
+    dns: {
+      rules: [dns.match({ query_type: "A" }).route(local)],
+      final: dnsServer.udp({ tag: "upstream", server: "192.0.2.53" }),
+    },
+  }),
+  "collected-direct": compile({ rules: [proxy.route(direct)] }),
   routing: compile({
     inbounds: [proxy],
     outbounds: [direct],

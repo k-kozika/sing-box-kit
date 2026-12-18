@@ -1,25 +1,36 @@
 # Build and validate a configuration
 
-Create resources with the package factories, apply any shared settings, then pass the finished resources to `compile()`. Use those same resource values wherever the configuration references them.
+Pass an ordered list of traffic rules to `compile({ rules })`. SBKit builds the sing-box resource lists from the references in your rules and settings. In this example the compiler finds the inbound, the URL test, its two candidates, and the DNS server used by the HTTP proxy.
 
 ```ts
-import { compile, dnsServer, outbound } from "sing-box-kit";
+import { compile, dnsServer, inbound, outbound } from "sing-box-kit";
 
+const proxy = inbound.mixed({ tag: "proxy" }).listen("127.0.0.1", { port: 1080 });
 const resolver = dnsServer.local({ tag: "local" });
-const direct = outbound.direct({ tag: "direct" }).dial({ domain_resolver: resolver });
+const gateway = outbound
+  .http({ tag: "gateway", server: "gateway.example", server_port: 8080 })
+  .dial({ domain_resolver: resolver });
+const direct = outbound.direct({ tag: "direct" });
+const auto = outbound.urltest({ tag: "auto", outbounds: [gateway, direct] });
 
 const config = compile({
-  outbounds: [direct],
-  dns: { servers: [resolver], final: resolver, strategy: "prefer_ipv4" },
-  route: { final: direct },
+  rules: [proxy.match({ port: 25 }).reject(), proxy.route(auto)],
 });
 ```
 
+## Choose a fallback
+
+With top-level `rules`, SBKit appends an unconditional `reject` to the emitted `route.rules` unless you set `route.final` or end with an unconditional `route`, `reject`, or `hijack-dns`. For example, `rules: [proxy.authUser(alice).route(gateway)]` permits Alice and rejects other users. An empty `rules: []` rejects all traffic by default.
+
+Add `proxy.route(direct)` after Alice's rule to send the remaining traffic from that inbound through `direct`. Set `route: { final: direct }` for a fallback across all inbounds. The automatic reject applies only to traffic rules. Set `dns.final` to choose a fallback DNS server.
+
 ## Register and reference resources
 
-Each settings method returns a new resource. In the example, register the result of `.dial()` in `outbounds` and pass that same value to `route.final`. If you recreate a resource with the same tag, rebuild any references to use the new value. Apply each settings method at most once per chain.
+Top-level `rules` enable automatic registration throughout the config, including `dns.rules`, settings, and dependencies of other resources. SBKit includes each referenced object once per compilation. Creating a resource alone has no effect. For a resource with no incoming references, such as an API service, supply its explicit list. Explicit entries come first in the order supplied, followed by discovered resources in first-reference order.
 
-Use the finished inbound to build [routing rules](rules.md). For example, `proxy.route(direct)` returns a rule for `route.rules`. Register `proxy` in `inbounds` and `direct` in `outbounds` as usual.
+Each settings method returns a new resource. Use the finished value in every reference. Two different objects with the same tag in one tag scope cause a compile error. Apply each settings method at most once per chain.
+
+If you omit top-level `rules`, register every resource explicitly and use `route.rules` for [routing rules](rules.md). This form preserves sing-box's default fallback behavior. Supplying both rule lists is an error.
 
 `compile()` checks that each reference points to a registered resource that supports the requested role. It resolves references to tags even inside objects, maps, and arrays. Outbounds and endpoints share a tag scope. Services without explicit tags use their zero-based list position for collision checks.
 

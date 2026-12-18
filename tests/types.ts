@@ -216,6 +216,19 @@ dns.rule(socks.authUser(alice).or(staticSs.authUser(alice)), { action: "route", 
 route.rule(vlessIn.authUser(alice), { action: "bypass", outbound: wg });
 const domains = match({ rule_set: inline });
 const queries = dns.match({ domain_suffix: "example.test" });
+const collected: CompileInput = {
+  rules: [mixed.route(selector)] as const,
+  route: { final: direct, auto_detect_interface: true },
+  dns: { rules: [queries.route(udp)], final: https },
+};
+compile(collected);
+compile({ rules: [socks.authUser(alice).route(direct)] });
+// @ts-expect-error Choose one ordered list of traffic rules.
+compile({ rules: [mixed.route(direct)], route: { rules: [] } });
+// @ts-expect-error DNS actions belong in dns.rules.
+compile({ rules: [queries.route(udp)] });
+// @ts-expect-error A resource does not define a route by itself.
+compile({ rules: [mixed] });
 compile({
   route: {
     rules: [

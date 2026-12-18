@@ -315,6 +315,13 @@ interface RuleData {
 }
 const rules = new WeakMap<object, RuleData>();
 
+export function isTerminalRoute(value: unknown): boolean {
+  const rule = rules.get(value as object);
+  if (!rule || rule.scope !== "route" || rule.condition) return false;
+  const { action } = rule.action;
+  return action === "route" || action === "reject" || action === "hijack-dns";
+}
+
 function makeRule<S extends Scope>(
   scope: S,
   condition: unknown,
