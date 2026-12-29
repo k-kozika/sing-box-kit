@@ -474,7 +474,18 @@ const realityProfile = proxyProfile.vless({
 // @ts-expect-error REALITY key validation must finish before the profile can be used.
 realityProfile.server(profileServer);
 const realityGrpc = await realityProfile;
-realityGrpc.client(profileAlice, { tag: "reality", transport: { permit_without_stream: true } });
+realityGrpc.server({ ...profileServer, tls: { reality: { max_time_difference: "1m" } } });
+realityGrpc.client(profileAlice, {
+  tag: "reality",
+  transport: { permit_without_stream: true },
+  tls: { utls: { fingerprint: "chrome" } },
+});
+// @ts-expect-error REALITY requires uTLS.
+realityGrpc.client(profileAlice, { tag: "reality", tls: { utls: { enabled: false } } });
+// @ts-expect-error The REALITY profile owns the handshake.
+realityGrpc.server({ ...profileServer, tls: { reality: { handshake: profileConnect } } });
+// @ts-expect-error A regular TLS server does not accept REALITY fields.
+grpc.server({ ...profileServer, tls: { reality: { max_time_difference: "1m" } } });
 
 const maybeReality = proxyProfile.vless({
   connect: profileConnect,
@@ -482,6 +493,10 @@ const maybeReality = proxyProfile.vless({
   tls: Math.random() > 0.5 ? realityTls : { mode: "none" },
 });
 (await maybeReality).server(profileServer);
+(await maybeReality).client(profileAlice, {
+  tag: "maybe-reality",
+  tls: { utls: { enabled: true } },
+});
 
 const managedProfile = proxyProfile.shadowsocks({
   connect: profileConnect,

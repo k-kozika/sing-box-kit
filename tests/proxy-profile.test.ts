@@ -139,6 +139,88 @@ describe("proxy profiles", () => {
     });
     expect(JSON.stringify(serverConfig)).not.toContain(publicKey);
     expect(JSON.stringify(clientConfig)).not.toContain(privateKey);
+    const configured = compile({
+      inbounds: [
+        profile.server({
+          ...server,
+          tls: {
+            handshake_timeout: "5s",
+            reality: { max_time_difference: "1m" },
+          },
+        }),
+      ],
+      outbounds: [
+        profile.client(alice, {
+          ...client,
+          shortId: "aabb",
+          tls: { utls: { fingerprint: "chrome" }, handshake_timeout: "3s" },
+        }),
+        profile.client(alice, {
+          tag: "firefox",
+          shortId: "0011",
+          tls: { utls: { enabled: true, fingerprint: "firefox" } },
+        }),
+        profile.client(alice, { tag: "defaults", shortId: "aabb" }),
+      ],
+    });
+    expect(configured.inbounds?.[0]).toMatchObject({
+      tls: {
+        handshake_timeout: "5s",
+        reality: { max_time_difference: "1m", private_key: privateKey },
+      },
+    });
+    expect(
+      configured.outbounds?.map((outbound) => ("tls" in outbound ? outbound.tls : undefined)),
+    ).toEqual([
+      {
+        enabled: true,
+        server_name: "cover.example",
+        handshake_timeout: "3s",
+        reality: { enabled: true, public_key: publicKey, short_id: "aabb" },
+        utls: { enabled: true, fingerprint: "chrome" },
+      },
+      {
+        enabled: true,
+        server_name: "cover.example",
+        reality: { enabled: true, public_key: publicKey, short_id: "0011" },
+        utls: { enabled: true, fingerprint: "firefox" },
+      },
+      {
+        enabled: true,
+        server_name: "cover.example",
+        reality: { enabled: true, public_key: publicKey, short_id: "aabb" },
+        utls: { enabled: true },
+      },
+    ]);
+    expect(compile({ inbounds: [profile.server(server)] })).toEqual(serverConfig);
+    for (const field of ["enabled", "server_name", "side"]) {
+      const settings = { tls: { [field]: "conflict" } };
+      expect(() => profile.server({ ...server, ...settings })).toThrow(`server.tls.${field}`);
+      expect(() => profile.client(alice, { ...client, shortId: "aabb", ...settings })).toThrow(
+        `client.tls.${field}`,
+      );
+    }
+    for (const field of ["private_key", "short_id", "handshake", "enabled"]) {
+      const settings = { tls: { reality: { [field]: "conflict" } } };
+      expect(() => profile.server({ ...server, ...settings })).toThrow(
+        `server.tls.reality.${field}`,
+      );
+    }
+    expect(() =>
+      profile.server({ ...server, tls: { reality: { max_time_difference: "invalid" } } }),
+    ).toThrow("tls.reality.max_time_difference");
+    expect(() =>
+      Reflect.apply(profile.client, undefined, [
+        alice,
+        { ...client, shortId: "aabb", tls: { reality: { public_key: "conflict" } } },
+      ]),
+    ).toThrow("client.tls.reality");
+    expect(() =>
+      Reflect.apply(profile.client, undefined, [
+        alice,
+        { ...client, shortId: "aabb", tls: { utls: { enabled: false } } },
+      ]),
+    ).toThrow("tls.utls.enabled");
     expect(() => profile.client(alice, client)).toThrow("shortId");
     expect(() => profile.client(alice, { ...client, shortId: "ccdd" })).toThrow("shortId");
     await rejects(

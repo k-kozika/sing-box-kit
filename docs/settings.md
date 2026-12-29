@@ -33,6 +33,6 @@ Naive builders and proxy profiles negotiate ALPN automatically. Omit `alpn` from
 
 ### VLESS with REALITY
 
-On the inbound, set `server_name` and pass `reality: { private_key, short_id, handshake }`. The handshake has its own `server`, `server_port`, and optional Dial Fields. On the outbound, set the VLESS `server` and `server_port` for the connection, set the TLS `server_name` for verification, and pass `reality: { public_key, short_id }`. SBKit enables uTLS for that client profile.
+On the inbound, set `server_name` and pass `reality: { private_key, short_id, handshake }`. Set `reality.max_time_difference` to configure the allowed clock difference. The handshake has its own `server`, `server_port`, and optional Dial Fields. On the outbound, set the VLESS `server` and `server_port` for the connection, set the TLS `server_name` for verification, and pass `reality: { public_key, short_id }`. SBKit enables uTLS for that client profile. Set `utls: { fingerprint: "chrome" }` to specify the fingerprint.
 
 REALITY keys are unpadded Base64url strings for 32-byte keys. Short IDs are even-length hexadecimal strings of up to 16 characters, including the empty string. The inbound accepts a string or an array of strings. Keep the private key in the server configuration and share the public key and a selected short ID with the client.

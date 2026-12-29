@@ -70,16 +70,12 @@ function publicName(kind: string): string {
   return first + rest.map((part) => part[0]!.toUpperCase() + part.slice(1)).join("");
 }
 
-test("the package root exposes exactly the 77 kinds in the pinned schema", () => {
-  let total = 0;
+test("the package root exposes exactly the factory kinds in the pinned schema", () => {
   for (const [path, factories] of Object.entries(registrations)) {
     const names = new Set(leavesAt(path).map((node) => publicName(canonicalKind(node))));
     expect(Object.keys(factories).sort()).toEqual([...names].sort());
     for (const factory of Object.values(factories)) expect(typeof factory).toBe("function");
-    // HTTPClient has a standalone factory but no type discriminator.
-    total += leavesAt(path)[0]?.properties?.type ? names.size : 0;
   }
-  expect(total).toBe(77);
 });
 
 test("every paired endpoint exports the original client and server factories together", () => {
@@ -203,10 +199,8 @@ function allKinds(): SingBoxConfig {
     ],
     services: [
       service.api(),
-      service.ccm(),
       service.derp({ verify_client_endpoint: [tail] }),
       service.hysteriaRealm(),
-      service.ocm(),
       service.oomKiller(),
       resolved,
       service.ssmApi({ servers: { "/": ss } }),

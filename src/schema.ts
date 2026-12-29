@@ -128,6 +128,25 @@ const shortId = { type: "string", pattern: "^(?:[0-9a-fA-F]{2}){0,8}$" };
 // Unpadded Base64url needs 43 characters for a 32-byte key.
 const realityKey = { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" };
 
+export const realityServerTlsFields = [
+  "alpn",
+  "min_version",
+  "max_version",
+  "cipher_suites",
+  "kernel_tx",
+  "kernel_rx",
+  "handshake_timeout",
+] as const;
+export const realityClientTlsFields = [
+  ...realityServerTlsFields,
+  "certificate",
+  "certificate_path",
+  "client_certificate",
+  "client_certificate_path",
+  "client_key",
+  "client_key_path",
+] as const;
+
 export const tlsProfileValidators = {
   server: {
     files: compileSchema({
@@ -148,12 +167,14 @@ export const tlsProfileValidators = {
       properties: {
         side: { const: "server" },
         server_name: nonempty,
+        ...pickSchema(definition("InboundTLSOptions").properties!, realityServerTlsFields),
         reality: {
           type: "object",
           additionalProperties: false,
           properties: {
             private_key: realityKey,
             short_id: { anyOf: [shortId, { type: "array", items: shortId }] },
+            ...pickSchema(definition("InboundRealityOptions").properties!, ["max_time_difference"]),
             handshake: {
               type: "object",
               additionalProperties: false,
@@ -186,6 +207,15 @@ export const tlsProfileValidators = {
       properties: {
         side: { const: "client" },
         server_name: nonempty,
+        ...pickSchema(definition("OutboundTLSOptions").properties!, realityClientTlsFields),
+        utls: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            enabled: { const: true },
+            ...pickSchema(definition("OutboundUTLSOptions").properties!, ["fingerprint"]),
+          },
+        },
         reality: {
           type: "object",
           additionalProperties: false,

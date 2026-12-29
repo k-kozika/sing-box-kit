@@ -12,7 +12,7 @@ import { fieldsFrom, record, snapshot } from "./resource";
 import type { Resource, SsmInbound } from "./resource";
 import { fail, keyPath } from "./schema";
 import { checkTlsAlpn } from "./settings";
-import type { Dial, ProtocolTlsOptions } from "./settings";
+import type { Dial, ProtocolTlsOptions, RealityClientTls, RealityServerTls } from "./settings";
 import type { Fields, ReadonlyJson, StrictUnion } from "./type-utils";
 import { isUser, requireUserCredentials } from "./user";
 import type { User, UserCredentials } from "./user";
@@ -130,6 +130,15 @@ type RealmLocal = ReadonlyJson<
   Omit<Hysteria2InboundRealm, "server_url" | "realm_id" | "stun_servers">
 >;
 
+type LocalRealityServerTls = ReadonlyJson<
+  Omit<RealityServerTls, "side" | "server_name" | "reality">
+> & {
+  readonly reality?: Pick<RealityServerTls["reality"], "max_time_difference">;
+};
+type LocalRealityClientTls = ReadonlyJson<
+  Omit<RealityClientTls, "side" | "server_name" | "reality">
+>;
+
 type ServerSettings<K extends Protocol, Input> = {
   readonly tag: string;
   readonly listen?: ReadonlyJson<Catalog["inbounds"][K]["listen"]> & {
@@ -141,7 +150,9 @@ type ServerSettings<K extends Protocol, Input> = {
   >;
   readonly tls?: K extends TlsUnsupported | "shadowtls"
     ? never
-    : ProtocolTlsOptions<K, ReadonlyJson<Omit<InboundTLSOptions, "enabled" | "reality">>>;
+    : Input extends { readonly tls: RealityTls }
+      ? LocalRealityServerTls
+      : ProtocolTlsOptions<K, ReadonlyJson<Omit<InboundTLSOptions, "enabled" | "reality">>>;
   readonly transport?: K extends TransportProtocol
     ? TransportSideOptions<ProfileTransport<Input>, false>
     : never;
@@ -155,7 +166,11 @@ type ClientSettings<K extends Protocol, Input> = {
     ProfileOutboundOptions<K, Input>,
     (typeof ownedClient)[number] | SharedOption<K>
   >;
-  readonly tls?: K extends TlsUnsupported ? never : ProtocolTlsOptions<K, ClientTls>;
+  readonly tls?: K extends TlsUnsupported
+    ? never
+    : Input extends { readonly tls: RealityTls }
+      ? LocalRealityClientTls
+      : ProtocolTlsOptions<K, ClientTls>;
   readonly transport?: K extends TransportProtocol
     ? TransportSideOptions<ProfileTransport<Input>, true>
     : never;
@@ -182,6 +197,7 @@ type TransportInput<K extends TransportProtocol> = Direct & {
 } & TransportTls<K>;
 type VlessInput = TransportInput<"vless">;
 type VlessProfile<Input = unknown> = Profile<"vless", true, unknown, Input>;
+type VlessRealityProfile<Input = unknown> = VlessProfile<Input & { readonly tls: RealityTls }>;
 type VlessProfileResult<Input = unknown> = VlessProfile<Input> | Promise<VlessProfile<Input>>;
 type PlainInput = Direct & { readonly tls?: NormalTls | NoTls };
 type RequiredTlsInput<K extends Protocol = Protocol> = Direct & {
@@ -615,22 +631,34 @@ function makeProfile<
     if (local.shortId !== undefined && tls.mode !== "reality")
       fail(`${location}.shortId`, "requires REALITY");
     if (tls.mode === "reality") {
-      if (local.tls !== undefined)
-        fail(`${location}.tls`, "REALITY settings belong to the profile");
-      if (!client)
+      const tlsPath = `${location}.tls`;
+      const settings = checkedOptions(
+        local.tls === undefined ? undefined : record(local.tls, tlsPath),
+        ["side", "enabled", "server_name", ...(client ? ["reality"] : [])],
+        tlsPath,
+      );
+      if (!client) {
+        const { reality, ...options } = settings;
+        const realityPath = `${tlsPath}.reality`;
         return builder.tls({
+          ...options,
           side: "server",
           server_name: tls.serverName,
           reality: {
+            ...(reality === undefined
+              ? {}
+              : fieldsFrom(reality, realityPath, ["max_time_difference"])),
             private_key: tls.keys.privateKey,
             short_id: tls.ids,
             handshake: tls.handshake,
           },
         });
+      }
       const selected = local.shortId ?? (tls.ids.length === 1 ? tls.ids[0] : undefined);
       if (typeof selected !== "string" || !tls.ids.includes(selected))
         fail(`${location}.shortId`, "select a short ID from the profile");
       return builder.tls({
+        ...settings,
         side: "client",
         server_name: tls.serverName,
         reality: { public_key: tls.keys.publicKey, short_id: selected },
@@ -815,14 +843,14 @@ async function vlessReality(input: VlessInput): Promise<VlessProfile> {
 
 function vless<const Transport extends TransportKind>(
   input: VlessInput & TransportSelection<Transport> & { readonly tls: RealityTls },
-): Promise<VlessProfile<TransportSelection<Transport>>>;
+): Promise<VlessRealityProfile<TransportSelection<Transport>>>;
 function vless<const Transport extends TransportKind>(
   input: VlessInput & TransportSelection<Transport> & { readonly tls?: NormalTls | NoTls },
 ): VlessProfile<TransportSelection<Transport>>;
 function vless<const Transport extends TransportKind>(
   input: VlessInput & TransportSelection<Transport>,
 ): VlessProfileResult<TransportSelection<Transport>>;
-function vless(input: VlessInput & { readonly tls: RealityTls }): Promise<VlessProfile>;
+function vless(input: VlessInput & { readonly tls: RealityTls }): Promise<VlessRealityProfile>;
 function vless(input: VlessInput & { readonly tls?: NormalTls | NoTls }): VlessProfile;
 function vless(input: VlessInput): VlessProfileResult;
 function vless(input: VlessInput) {

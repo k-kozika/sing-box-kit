@@ -2578,29 +2578,6 @@ export type Service =
       tls?: InboundTLSOptions;
     }
   | {
-      type: "ccm";
-      tag?: string;
-      listen?: string;
-      listen_port?: number;
-      bind_interface?: string;
-      routing_mark?: number | string;
-      reuse_addr?: boolean;
-      netns?: string;
-      disable_tcp_keep_alive?: boolean;
-      tcp_keep_alive?: Duration;
-      tcp_keep_alive_interval?: Duration;
-      tcp_fast_open?: boolean;
-      tcp_multi_path?: boolean;
-      udp_fragment?: boolean;
-      udp_timeout?: UDPTimeout;
-      detour?: string;
-      tls?: InboundTLSOptions;
-      credential_path?: string;
-      users?: CCMUser[];
-      headers?: HTTPHeader;
-      usages_path?: string;
-    }
-  | {
       type: "derp";
       tag?: string;
       listen?: string;
@@ -2749,29 +2726,6 @@ export type Service =
       connection_receive_window?: number | string;
       max_concurrent_streams?: number;
       users?: HysteriaRealmUser[];
-    }
-  | {
-      type: "ocm";
-      tag?: string;
-      listen?: string;
-      listen_port?: number;
-      bind_interface?: string;
-      routing_mark?: number | string;
-      reuse_addr?: boolean;
-      netns?: string;
-      disable_tcp_keep_alive?: boolean;
-      tcp_keep_alive?: Duration;
-      tcp_keep_alive_interval?: Duration;
-      tcp_fast_open?: boolean;
-      tcp_multi_path?: boolean;
-      udp_fragment?: boolean;
-      udp_timeout?: UDPTimeout;
-      detour?: string;
-      tls?: InboundTLSOptions;
-      credential_path?: string;
-      users?: OCMUser[];
-      headers?: HTTPHeader;
-      usages_path?: string;
     }
   | {
       type: "oom-killer";
@@ -3466,10 +3420,6 @@ export interface RouteOptions {
   default_fallback_delay?: Duration;
   default_http_client?: string;
 }
-export interface CCMUser {
-  name?: string;
-  token?: string;
-}
 export interface DERPMeshOptions {
   server?: string;
   server_port?: number;
@@ -3501,10 +3451,6 @@ export interface HysteriaRealmUser {
   name?: string;
   token?: string;
   max_realms?: number;
-}
-export interface OCMUser {
-  name?: string;
-  token?: string;
 }
 export interface USBIPDeviceMatch {
   bus_id?: string;

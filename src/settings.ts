@@ -1,8 +1,10 @@
 import type {
   DomainResolver as SBKitDomainResolver,
   HTTPClientReference,
+  InboundRealityOptions,
   InboundTLSOptions,
   OutboundTLSOptions,
+  OutboundUTLSOptions,
   SBKitInputs,
 } from "./generated/sbkit-inputs";
 import { inputProperty, schemaShape, tagReference } from "./input-schema";
@@ -18,6 +20,7 @@ import {
   tlsProfileValidators,
 } from "./schema";
 import type { SchemaNode } from "./schema";
+import type { realityClientTlsFields, realityServerTlsFields } from "./schema";
 import type { Fields, ReadonlyJson } from "./type-utils";
 
 export type DomainResolver = ReadonlyJson<SBKitDomainResolver>;
@@ -41,18 +44,18 @@ export type RealityServerTls = {
   certificate_path?: never;
   key_path?: never;
   certificate_provider?: never;
-  reality: {
+  reality: ReadonlyJson<Pick<InboundRealityOptions, "max_time_difference">> & {
     private_key: string;
     short_id: string | readonly string[];
     handshake: { server: string; server_port: number } & Dial;
   };
-};
+} & ReadonlyJson<Pick<InboundTLSOptions, (typeof realityServerTlsFields)[number]>>;
 export type RealityClientTls = {
   side: "client";
   server_name: string;
-  certificate_path?: never;
+  utls?: ReadonlyJson<Pick<OutboundUTLSOptions, "fingerprint">> & { readonly enabled?: true };
   reality: { public_key: string; short_id: string };
-};
+} & ReadonlyJson<Pick<OutboundTLSOptions, (typeof realityClientTlsFields)[number]>>;
 
 export type InlineHttpClient = ReadonlyJson<Exclude<HTTPClientReference, HttpClientValue>> & {
   readonly tag?: never;
@@ -226,7 +229,10 @@ export function tlsFields(
   const { side: _side, ...fields } = profile;
   if (isReality) {
     fields.reality = { ...record(profile.reality, `${path}.reality`), enabled: true };
-    if (!server) fields.utls = { enabled: true };
+    if (!server) {
+      const utls = profile.utls === undefined ? {} : record(profile.utls, `${path}.utls`);
+      fields.utls = { ...utls, enabled: true };
+    }
   }
   return { tls: { ...fields, enabled: true } };
 }

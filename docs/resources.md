@@ -1,6 +1,6 @@
 # Resource factories and registration
 
-With [top-level rules](configuration.md), `compile()` automatically puts referenced resources in the lists below. You can also supply these lists explicitly. The pinned sing-box schema contains 77 kinds with a `type` discriminator. SBKit also exports a standalone `httpClient()` factory.
+With [top-level rules](configuration.md), `compile()` automatically puts referenced resources in the lists below. You can also supply these lists explicitly. Resource factories follow the kinds defined in the pinned sing-box schema. SBKit also exports a standalone `httpClient()` factory.
 
 | Package export        | Factory methods                                                                                                                                                                                        | Register in             |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
@@ -8,7 +8,7 @@ With [top-level rules](configuration.md), `compile()` automatically puts referen
 | `outbound`            | `anytls`, `block`, `bridge`, `direct`, `http`, `hysteria`, `hysteria2`, `naive`, `selector`, `shadowsocks`, `shadowtls`, `snell`, `socks`, `ssh`, `tor`, `trojan`, `tuic`, `urltest`, `vless`, `vmess` | `outbounds`             |
 | `endpoint`            | `openconnect`, `openvpnClient`, `openvpnServer`, `tailscale`, `wireguard`                                                                                                                              | `endpoints`             |
 | `openvpn`             | `connect`, `serve`                                                                                                                                                                                     | `endpoints`             |
-| `service`             | `api`, `ccm`, `derp`, `hysteriaRealm`, `ocm`, `oomKiller`, `resolved`, `ssmApi`, `usbipClient`, `usbipServer`                                                                                          | `services`              |
+| `service`             | `api`, `derp`, `hysteriaRealm`, `oomKiller`, `resolved`, `ssmApi`, `usbipClient`, `usbipServer`                                                                                                        | `services`              |
 | `dnsServer`           | `dhcp`, `fakeip`, `h3`, `hosts`, `https`, `local`, `mdns`, `openconnect`, `openvpn`, `quic`, `resolved`, `tailscale`, `tcp`, `tls`, `udp`                                                              | `dns.servers`           |
 | `ruleSet`             | `inline`, `local`, `remote`                                                                                                                                                                            | `route.rule_set`        |
 | `certificateProvider` | `acme`, `cloudflareOriginCa`, `tailscale`                                                                                                                                                              | `certificate_providers` |

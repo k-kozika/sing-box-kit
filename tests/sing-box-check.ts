@@ -271,6 +271,11 @@ const reality = await proxyProfile.vless({
   },
 });
 checkPair("vless-reality", reality.server(serverSettings), reality.client(alice, clientSettings));
+checkPair(
+  "vless-reality-side-tls",
+  reality.server({ ...serverSettings, tls: { reality: { max_time_difference: "1m" } } }),
+  reality.client(alice, { ...clientSettings, tls: { utls: { fingerprint: "chrome" } } }),
+);
 
 const directory = await mkdtemp(join(tmpdir(), "sing-box-kit-check-"));
 try {

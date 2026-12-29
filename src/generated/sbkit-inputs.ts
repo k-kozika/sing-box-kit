@@ -715,11 +715,6 @@ export interface SBKitInputs {
         listen: InboundAnytlsListen;
         tls: InboundTLSOptions;
       };
-      ccm: {
-        options: ServiceCcmOptions;
-        listen: ServiceCcmListen;
-        tls: InboundTLSOptions;
-      };
       derp: {
         options: ServiceDerpOptions;
         listen: InboundAnytlsListen;
@@ -728,11 +723,6 @@ export interface SBKitInputs {
       "hysteria-realm": {
         options: ServiceHysteriaRealmOptions;
         listen: InboundAnytlsListen;
-        tls: InboundTLSOptions;
-      };
-      ocm: {
-        options: ServiceOcmOptions;
-        listen: ServiceCcmListen;
         tls: InboundTLSOptions;
       };
       "oom-killer": {
@@ -2083,32 +2073,6 @@ export interface ServiceApiOptions {
         update_interval?: Duration;
       };
 }
-export interface ServiceCcmOptions {
-  tag?: string;
-  credential_path?: string;
-  users?: CCMUser[];
-  headers?: HTTPHeader;
-  usages_path?: string;
-}
-export interface CCMUser {
-  name?: string;
-  token?: string;
-}
-export interface ServiceCcmListen {
-  port?: number;
-  bind_interface?: string;
-  routing_mark?: number | string;
-  reuse_addr?: boolean;
-  netns?: Namespace | string;
-  disable_tcp_keep_alive?: boolean;
-  tcp_keep_alive?: Duration;
-  tcp_keep_alive_interval?: Duration;
-  tcp_fast_open?: boolean;
-  tcp_multi_path?: boolean;
-  udp_fragment?: boolean;
-  udp_timeout?: UDPTimeout;
-  detour?: Egress;
-}
 export interface ServiceDerpOptions {
   tag?: string;
   config_path?: string;
@@ -2258,17 +2222,6 @@ export interface HysteriaRealmUser {
   name?: string;
   token?: string;
   max_realms?: number;
-}
-export interface ServiceOcmOptions {
-  tag?: string;
-  credential_path?: string;
-  users?: OCMUser[];
-  headers?: HTTPHeader;
-  usages_path?: string;
-}
-export interface OCMUser {
-  name?: string;
-  token?: string;
 }
 export interface ServiceOomKillerOptions {
   tag?: string;

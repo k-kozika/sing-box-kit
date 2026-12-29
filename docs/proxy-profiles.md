@@ -44,6 +44,25 @@ For regular TLS, the client uses the public host as the verification name by def
 
 For VLESS REALITY, pass `tls: { mode: "reality", serverName, handshake: { host, port }, keyPair: { privateKey, publicKey }, shortId }` and use `await proxyProfile.vless(options)` to validate the key pair with Web Crypto before building either resource. To accept multiple short IDs, use `shortIds` and pass `shortId` in the client options.
 
+Set local TLS options on each resource. For example, given a REALITY profile with one short ID and a user `alice` from that profile:
+
+```ts
+const server = profile.server({
+  tag: "vless-in",
+  tls: { reality: { max_time_difference: "1m" } },
+});
+const chrome = profile.client(alice, {
+  tag: "vless-chrome",
+  tls: { utls: { fingerprint: "chrome" } },
+});
+const firefox = profile.client(alice, {
+  tag: "vless-firefox",
+  tls: { utls: { fingerprint: "firefox" } },
+});
+```
+
+The profile controls the TLS server name, the REALITY handshake, and the keys and short IDs sent to each side. Use the client's top-level `shortId` when choosing from multiple IDs. uTLS is required and defaults to `{ enabled: true }`; each client can specify a fingerprint independently.
+
 ## Protocol versions and shared keys
 
 | Protocol  | Profile setting                                                                                                                                       |
